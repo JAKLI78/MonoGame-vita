@@ -256,8 +256,14 @@ namespace Microsoft.Xna.Framework.Audio
                 }
             }
 
-            // If this isn't a streaming wavebank then load all the sounds now.
+            // If this isn't a streaming wavebank then load all the sounds now. On the Vita they
+            // are loaded on first use instead (LoadSound): OpenAL decodes ADPCM to 16-bit PCM,
+            // so Stardew's 10 MB effects bank would take ~40 MB of RAM up front.
+#if VITA
+            if (false)
+#else
             if (!_streaming)
+#endif
             {
                 for (var i = 0; i < _streams.Length; i++)
                 {
@@ -365,8 +371,30 @@ namespace Microsoft.Xna.Framework.Audio
 
         public SoundEffect GetSoundEffect(int trackIndex)
         {
+#if VITA
+            if (!_streaming && _sounds[trackIndex] == null)
+                LoadSound(trackIndex);
+#endif
             return _sounds[trackIndex];
         }
+
+#if VITA
+        private void LoadSound(int trackIndex)
+        {
+            var info = _streams[trackIndex];
+            byte[] audiodata;
+            using (var reader = new BinaryReader(AudioEngine.OpenStream(_waveBankFileName, false)))
+            {
+                reader.BaseStream.Seek(info.FileOffset + _playRegionOffset, SeekOrigin.Begin);
+                audiodata = reader.ReadBytes(info.FileLength);
+            }
+
+            MiniFormatTag codec;
+            int channels, rate, alignment;
+            DecodeFormat(info.Format, out codec, out channels, out rate, out alignment);
+            _sounds[trackIndex] = new SoundEffect(codec, audiodata, channels, rate, alignment, info.LoopStart, info.LoopLength);
+        }
+#endif
 
         public SoundEffectInstance GetSoundEffectInstance(int trackIndex, out bool streaming)
         {
@@ -379,7 +407,7 @@ namespace Microsoft.Xna.Framework.Audio
             else
             {
                 streaming = false;
-                var sound = _sounds[trackIndex];
+                var sound = GetSoundEffect(trackIndex);
                 return sound.GetPooledInstance(true);
             }
         }
@@ -418,7 +446,7 @@ namespace Microsoft.Xna.Framework.Audio
             if (disposing)
             {
                 foreach (var s in _sounds)
-                    s.Dispose();
+                    s?.Dispose();
 
                 IsPrepared = false;
                 IsInUse = false;

@@ -36,7 +36,7 @@ namespace MonoGame.Framework.Utilities
                 return MonoGamePlatform.XboxOne;
 #elif PLAYSTATION4
                 return MonoGamePlatform.PlayStation4;
-#elif PSVITA
+#elif PSVITA || VITA
                 return MonoGamePlatform.PSVita;
 #elif STADIA
                 return MonoGamePlatform.Stadia;

@@ -10,7 +10,7 @@ namespace Microsoft.Xna.Framework.Graphics
     /// <summary>
     /// Helper class for drawing text strings and sprites in one or more optimized batches.
     /// </summary>
-	public class SpriteBatch : GraphicsResource
+	public unsafe class SpriteBatch : GraphicsResource
 	{
         #region Private Fields
         readonly SpriteBatcher _batcher;
@@ -114,6 +114,10 @@ namespace Microsoft.Xna.Framework.Graphics
             _depthStencilState = depthStencilState ?? DepthStencilState.None;
             _rasterizerState = rasterizerState ?? RasterizerState.CullCounterClockwise;
             _effect = effect;
+#if VITA
+            _vitaAtlasOk = effect == null && _samplerState.Filter == TextureFilter.Point &&
+                _samplerState.AddressU == TextureAddressMode.Clamp && _samplerState.AddressV == TextureAddressMode.Clamp;
+#endif
 
             _spriteEffect.TransformMatrix = transformMatrix;
 
@@ -137,6 +141,62 @@ namespace Microsoft.Xna.Framework.Graphics
 
             _beginCalled = true;
         }
+
+#if VITA
+        // The Draw overloads' vertex math in C, written straight into the item's native vertices
+        // (engine/vita/mgvita_sprites.c): Mono's code for it cost several us per sprite, ~1,900 sprites per
+        // grass frame. The source rectangle comes resolved (the whole texture when null).
+        // (vertices, x, y, source x, y, width, height, texel width, height, color, rotation, origin x, y, scale x, y,
+        // effects, tuck); as function pointers, the cheapest native call (run70: 0.18 us)
+        static readonly delegate* unmanaged[SuppressGCTransition]<VertexPositionColorTexture*, float, float, int, int, int, int,
+            float, float, uint, float, float, float, float, float, int, float, void> VitaDrawScaled =
+            (delegate* unmanaged[SuppressGCTransition]<VertexPositionColorTexture*, float, float, int, int, int, int,
+                float, float, uint, float, float, float, float, float, int, float, void>)VitaNative.Symbol("mgvita_sprite_draw_scaled");
+
+        // (vertices, x, y, width, height, has source, source x, y, width, height, texel width, height, color, rotation,
+        // origin x, y, effects, tuck)
+        static readonly delegate* unmanaged[SuppressGCTransition]<VertexPositionColorTexture*, int, int, int, int, int, int, int,
+            int, int, float, float, uint, float, float, float, int, float, void> VitaDrawDest =
+            (delegate* unmanaged[SuppressGCTransition]<VertexPositionColorTexture*, int, int, int, int, int, int, int,
+                int, int, float, float, uint, float, float, float, int, float, void>)VitaNative.Symbol("mgvita_sprite_draw_dest");
+
+        // This batch may draw shared sheets from their atlas page (VitaSpriteAtlas): it would look the same
+        bool _vitaAtlasOk;
+
+        // The atlas page and the source rectangle on it, for a texture that shares one, when the sprite
+        // samples only inside the texture
+        void VitaAtlasRemap(ref Texture2D texture, ref Rectangle? sourceRectangle)
+        {
+            var src = sourceRectangle ?? new Rectangle(0, 0, texture.Width, texture.Height);
+            if (src.X < 0 || src.Y < 0 || src.Width <= 0 || src.Height <= 0 || src.Right > texture.Width || src.Bottom > texture.Height)
+                return;
+            var rect = texture._vitaAtlasRect;
+            sourceRectangle = new Rectangle(rect.X + src.X, rect.Y + src.Y, src.Width, src.Height);
+            texture = texture._vitaAtlas;
+        }
+
+        /// <summary>The transform the current batch draws with, global matrix included.</summary>
+        public Matrix? VitaTransformMatrix => _spriteEffect.TransformMatrix;
+
+        /// <summary>
+        /// Ends the current batch and begins another with the same settings and this transform, which replaces
+        /// the old one (the global matrix is not applied again). StardewVita draws the dialogue box scaled with it.
+        /// </summary>
+        public void VitaRestart(Matrix? transformMatrix)
+        {
+            End();
+            var global = globalMatrix;
+            globalMatrix = null;
+            try
+            {
+                Begin(_sortMode, _blendState, _samplerState, _depthStencilState, _rasterizerState, _effect, transformMatrix);
+            }
+            finally
+            {
+                globalMatrix = global;
+            }
+        }
+#endif
 
         /// <summary>
         /// Flushes all batched text and sprites to the screen.
@@ -218,6 +278,10 @@ namespace Microsoft.Xna.Framework.Graphics
 				SpriteEffects effects,
                 float layerDepth)
 		{
+#if VITA
+            if (_vitaAtlasOk && texture?._vitaAtlas != null)
+                VitaAtlasRemap(ref texture, ref sourceRectangle);
+#endif
             CheckValid(texture);
 
             var item = _batcher.CreateBatchItem();
@@ -240,6 +304,12 @@ namespace Microsoft.Xna.Framework.Graphics
                     break;
             }
                         
+#if VITA
+            var src = sourceRectangle ?? new Rectangle(0, 0, texture.width, texture.height);
+            VitaDrawScaled(item._vitaVertices, position.X, position.Y, src.X, src.Y, src.Width, src.Height,
+                texture.TexelWidth, texture.TexelHeight, color.PackedValue, rotation, origin.X, origin.Y, scale.X, scale.Y,
+                (int)effects, TextureTuckAmount);
+#else
             origin = origin * scale;
             
             float w, h;
@@ -305,6 +375,7 @@ namespace Microsoft.Xna.Framework.Graphics
                         layerDepth);
             }
             
+#endif
             FlushIfNeeded();
 		}
 
@@ -354,6 +425,10 @@ namespace Microsoft.Xna.Framework.Graphics
 			SpriteEffects effects,
             float layerDepth)
 		{
+#if VITA
+            if (_vitaAtlasOk && texture?._vitaAtlas != null)
+                VitaAtlasRemap(ref texture, ref sourceRectangle);
+#endif
             CheckValid(texture);
             
             var item = _batcher.CreateBatchItem();
@@ -376,6 +451,13 @@ namespace Microsoft.Xna.Framework.Graphics
                     break;
             }
 
+#if VITA
+            var src = sourceRectangle ?? new Rectangle(0, 0, texture.width, texture.height);
+            VitaDrawDest(item._vitaVertices, destinationRectangle.X, destinationRectangle.Y, destinationRectangle.Width,
+                destinationRectangle.Height, sourceRectangle.HasValue ? 1 : 0, src.X, src.Y, src.Width, src.Height,
+                texture.TexelWidth, texture.TexelHeight, color.PackedValue, rotation, origin.X, origin.Y, (int)effects,
+                TextureTuckAmount);
+#else
             if (sourceRectangle.HasValue)
             {
                 var srcRect = sourceRectangle.GetValueOrDefault();
@@ -446,6 +528,7 @@ namespace Microsoft.Xna.Framework.Graphics
                         layerDepth);
             }
 
+#endif
 			FlushIfNeeded();
 		}
 
@@ -467,6 +550,10 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="color">A color mask.</param>
 		public void Draw (Texture2D texture, Vector2 position, Rectangle? sourceRectangle, Color color)
 		{
+#if VITA
+            if (_vitaAtlasOk && texture?._vitaAtlas != null)
+                VitaAtlasRemap(ref texture, ref sourceRectangle);
+#endif
 			CheckValid(texture);
             
 			var item = _batcher.CreateBatchItem();
@@ -475,6 +562,11 @@ namespace Microsoft.Xna.Framework.Graphics
             // set SortKey based on SpriteSortMode.
             item.SortKey = _sortMode == SpriteSortMode.Texture ? texture.SortingKey : 0;
 
+#if VITA
+            var src = sourceRectangle ?? new Rectangle(0, 0, texture.width, texture.height);
+            VitaDrawScaled(item._vitaVertices, position.X, position.Y, src.X, src.Y, src.Width, src.Height,
+                texture.TexelWidth, texture.TexelHeight, color.PackedValue, 0, 0, 0, 1, 1, 0, TextureTuckAmount);
+#else
             Vector2 size;
 
             if (sourceRectangle.HasValue)
@@ -506,6 +598,7 @@ namespace Microsoft.Xna.Framework.Graphics
                      _texCoordBR,
                      0);
 
+#endif
             FlushIfNeeded();
 		}
 
@@ -518,6 +611,10 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="color">A color mask.</param>
 		public void Draw (Texture2D texture, Rectangle destinationRectangle, Rectangle? sourceRectangle, Color color)
 		{
+#if VITA
+            if (_vitaAtlasOk && texture?._vitaAtlas != null)
+                VitaAtlasRemap(ref texture, ref sourceRectangle);
+#endif
             CheckValid(texture);
             
 			var item = _batcher.CreateBatchItem();
@@ -526,6 +623,12 @@ namespace Microsoft.Xna.Framework.Graphics
             // set SortKey based on SpriteSortMode.
             item.SortKey = _sortMode == SpriteSortMode.Texture ? texture.SortingKey : 0;
             
+#if VITA
+            var src = sourceRectangle ?? new Rectangle(0, 0, texture.width, texture.height);
+            VitaDrawDest(item._vitaVertices, destinationRectangle.X, destinationRectangle.Y, destinationRectangle.Width,
+                destinationRectangle.Height, sourceRectangle.HasValue ? 1 : 0, src.X, src.Y, src.Width, src.Height,
+                texture.TexelWidth, texture.TexelHeight, color.PackedValue, 0, 0, 0, 0, TextureTuckAmount);
+#else
             if (sourceRectangle.HasValue)
             {
                 var srcRect = sourceRectangle.GetValueOrDefault();
@@ -553,6 +656,7 @@ namespace Microsoft.Xna.Framework.Graphics
                      _texCoordBR,
                      0);
             
+#endif
             FlushIfNeeded();
 		}
 
@@ -564,6 +668,13 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="color">A color mask.</param>
 		public void Draw (Texture2D texture, Vector2 position, Color color)
 		{
+#if VITA
+            if (_vitaAtlasOk && texture?._vitaAtlas != null)
+            {
+                Draw(texture, position, null, color);
+                return;
+            }
+#endif
 			CheckValid(texture);
             
 			var item = _batcher.CreateBatchItem();
@@ -595,6 +706,13 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="color">A color mask.</param>
         public void Draw(Texture2D texture, Rectangle destinationRectangle, Color color)
 		{
+#if VITA
+            if (_vitaAtlasOk && texture?._vitaAtlas != null)
+            {
+                Draw(texture, destinationRectangle, null, color);
+                return;
+            }
+#endif
             CheckValid(texture);
             
             var item = _batcher.CreateBatchItem();
@@ -1217,6 +1335,9 @@ namespace Microsoft.Xna.Framework.Graphics
                         _spriteEffect.Dispose();
                         _spriteEffect = null;
                     }
+#if VITA
+                    _batcher.Dispose();
+#endif
                 }
             }
             base.Dispose(disposing);

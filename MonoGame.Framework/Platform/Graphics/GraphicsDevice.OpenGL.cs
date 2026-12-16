@@ -17,7 +17,7 @@ namespace Microsoft.Xna.Framework.Graphics
 {
     public partial class GraphicsDevice
     {
-#if DESKTOPGL || ANGLE
+#if DESKTOPGL || ANGLE || VITA
         internal IGraphicsContext Context { get; private set; }
 #endif
 
@@ -120,6 +120,12 @@ namespace Microsoft.Xna.Framework.Graphics
         private static bool[] _newEnabledVertexAttributes;
         internal static readonly List<int> _enabledVertexAttributes = new List<int>();
         internal static bool _attribsDirty;
+#if VITA
+        // VitaDrawSprites' vertex attributes (the sprite VBO, VertexPositionColorTexture) are set for this shader
+        // program; anything else that sets attributes clears it (VertexDeclaration.Apply, ApplyAttribs)
+        internal static bool _vitaSpriteAttribsSet;
+        static int _vitaSpriteAttribsProgram;
+#endif
 
         internal FramebufferHelper framebufferHelper;
 
@@ -196,6 +202,9 @@ namespace Microsoft.Xna.Framework.Graphics
                     continue;
 
                 bindingsChanged = true;
+#if VITA
+                _vitaSpriteAttribsSet = false;
+#endif
 
                 GL.BindBuffer(BufferTarget.ArrayBuffer, vertexBufferBinding.VertexBuffer.vbo);
                 GraphicsExtensions.CheckGLError();
@@ -244,8 +253,12 @@ namespace Microsoft.Xna.Framework.Graphics
         private void PlatformSetup()
         {
             _programCache = new ShaderProgramCache(this);
-#if DESKTOPGL || ANGLE
+#if DESKTOPGL || ANGLE || VITA
+#if VITA
+            var windowInfo = new WindowInfo(IntPtr.Zero);
+#else
             var windowInfo = new WindowInfo(SdlGameWindow.Instance.Handle);
+#endif
 
             if (Context == null || Context.IsDisposed)
             {
@@ -337,6 +350,9 @@ namespace Microsoft.Xna.Framework.Graphics
 
             // Ensure the vertex attributes are reset
             _enabledVertexAttributes.Clear();
+#if VITA
+            _vitaSpriteAttribsSet = false;
+#endif
 
             // Free all the cached shader programs. 
             _programCache.Clear();
@@ -437,7 +453,7 @@ namespace Microsoft.Xna.Framework.Graphics
             // Free all the cached shader programs.
             _programCache.Dispose();
 
-#if DESKTOPGL || ANGLE
+#if DESKTOPGL || ANGLE || VITA
             Context.Dispose();
             Context = null;
 #endif
@@ -532,7 +548,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
         private void PlatformPresent()
         {
-#if DESKTOPGL || ANGLE
+#if DESKTOPGL || ANGLE || VITA
             Context.SwapBuffers();
 #endif
             GraphicsExtensions.CheckGLError();
@@ -1116,11 +1132,65 @@ namespace Microsoft.Xna.Framework.Graphics
             GraphicsExtensions.CheckGLError();
         }
 
+#if VITA
+        private int _vitaSpriteVbo;
+
+        // SpriteBatcher's path: a chunk's vertices go to vitaGL once (a stream buffer, so each upload
+        // gets fresh memory and earlier draws keep theirs), then VitaDrawSprites draws ranges of it
+        internal unsafe void VitaSetSpriteVertices(VertexPositionColorTexture* vertices, int count)
+        {
+            if (_vitaSpriteVbo == 0)
+                GL.GenBuffers(1, out _vitaSpriteVbo);
+            GL.BindBuffer(BufferTarget.ArrayBuffer, _vitaSpriteVbo);
+            GL.BufferData(BufferTarget.ArrayBuffer, (IntPtr)(count * VertexPositionColorTexture.VertexDeclaration.VertexStride),
+                (IntPtr)vertices, BufferUsageHint.StreamDraw);
+            // The array buffer binding changed under ApplyAttribs
+            _attribsDirty = true;
+        }
+
+        // `count` sprites from sprite `first` of the last VitaSetSpriteVertices; `indices` holds
+        // SpriteBatcher's fixed quad pattern, so sprite n's six indices start at 6 n
+        internal void VitaDrawSprites(IndexBuffer indices, int first, int count)
+        {
+            long stateStart = VitaFrameStats.TimeEnter(VitaFrameStats.StateSlot);
+            ApplyState(true);
+            VitaFrameStats.TimeExit(VitaFrameStats.StateSlot, stateStart, "glState");
+            long drawStart = VitaFrameStats.TimeEnter(VitaFrameStats.DrawSlot);
+
+            GL.BindBuffer(BufferTarget.ArrayBuffer, _vitaSpriteVbo);
+            GL.BindBuffer(BufferTarget.ElementArrayBuffer, indices.ibo);
+            _indexBufferDirty = true;
+            // vitaGL keeps the attributes' buffer name and offset and reads the buffer at the draw, so the same
+            // attributes stay valid across the sprite VBO's re-uploads; set them again only when another draw path or
+            // shader program changed them (3 glVertexAttribPointer and the enable loop per draw otherwise)
+            if (!_vitaSpriteAttribsSet || _vitaSpriteAttribsProgram != ShaderProgramHash)
+            {
+                var vertexDeclaration = VertexPositionColorTexture.VertexDeclaration;
+                vertexDeclaration.GraphicsDevice = this;
+                vertexDeclaration.Apply(_vertexShader, IntPtr.Zero, ShaderProgramHash);
+                _vitaSpriteAttribsSet = true;
+                _vitaSpriteAttribsProgram = ShaderProgramHash;
+            }
+            GL.DrawElements(GLPrimitiveType.Triangles, count * 6, DrawElementsType.UnsignedShort, (IntPtr)(first * 6 * sizeof(short)));
+            GraphicsExtensions.CheckGLError();
+
+            VitaFrameStats.TimeExit(VitaFrameStats.DrawSlot, drawStart, "glDraw");
+        }
+#endif
+
         private void PlatformDrawUserIndexedPrimitives<T>(
             PrimitiveType primitiveType, T[] vertexData, int vertexOffset, int numVertices, short[] indexData, int indexOffset, int primitiveCount, VertexDeclaration vertexDeclaration)
             where T : struct
         {
+#if VITA
+            // SpriteBatch's path (run60: ~0.1 ms per call)
+            long stateStart = VitaFrameStats.TimeEnter(VitaFrameStats.StateSlot);
             ApplyState(true);
+            VitaFrameStats.TimeExit(VitaFrameStats.StateSlot, stateStart, "glState");
+            long drawStart = VitaFrameStats.TimeEnter(VitaFrameStats.DrawSlot);
+#else
+            ApplyState(true);
+#endif
 
             // Unbind current VBOs.
             GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
@@ -1154,6 +1224,9 @@ namespace Microsoft.Xna.Framework.Graphics
                 ibHandle.Free();
                 vbHandle.Free();
             }
+#if VITA
+            VitaFrameStats.TimeExit(VitaFrameStats.DrawSlot, drawStart, "glDraw");
+#endif
         }
 
         private void PlatformDrawUserIndexedPrimitives<T>(
@@ -1271,8 +1344,12 @@ namespace Microsoft.Xna.Framework.Graphics
 
         internal void OnPresentationChanged()
         {
-#if DESKTOPGL || ANGLE
+#if DESKTOPGL || ANGLE || VITA
+#if VITA
+            Context.MakeCurrent(new WindowInfo(IntPtr.Zero));
+#else
             Context.MakeCurrent(new WindowInfo(SdlGameWindow.Instance.Handle));
+#endif
             Context.SwapInterval = PresentationParameters.PresentationInterval.GetSwapInterval();
 #endif
 

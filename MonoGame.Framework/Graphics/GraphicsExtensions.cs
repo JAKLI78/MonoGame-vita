@@ -432,7 +432,7 @@ namespace Microsoft.Xna.Framework.Graphics
             }
         }
 
-#if WINDOWS || DESKTOPGL || ANGLE
+#if WINDOWS || DESKTOPGL || ANGLE || VITA
         /// <summary>
         /// Convert a <see cref="SurfaceFormat"/> to an OpenTK.Graphics.ColorFormat.
         /// This is used for setting up the backbuffer format of the OpenGL context.

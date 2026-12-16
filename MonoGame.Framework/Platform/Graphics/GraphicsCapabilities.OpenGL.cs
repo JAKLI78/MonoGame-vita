@@ -63,6 +63,7 @@ namespace Microsoft.Xna.Framework.Graphics
             SupportsDxt1 = SupportsS3tc || GL.Extensions.Contains("GL_EXT_texture_compression_dxt1");
             SupportsPvrtc = GL.Extensions.Contains("GL_IMG_texture_compression_pvrtc");
             SupportsEtc1 = GL.Extensions.Contains("GL_OES_compressed_ETC1_RGB8_texture");
+            SupportsPalettedTextures = GL.Extensions.Contains("GL_OES_compressed_paletted_texture");
             SupportsAtitc = GL.Extensions.Contains("GL_ATI_texture_compression_atitc") ||
                             GL.Extensions.Contains("GL_AMD_compressed_ATC_texture");
 

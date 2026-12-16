@@ -49,6 +49,14 @@ namespace Microsoft.Xna.Framework.Content
             int levelCount = reader.ReadInt32();
             int levelCountOutput = levelCount;
 
+            if (surfaceFormat == SurfaceFormat.Palette8 || surfaceFormat == SurfaceFormat.Palette4)
+            {
+                var paletteData = reader.ReadBytes(reader.ReadInt32());
+                var paletted = existingInstance ?? new Texture2D(reader.GetGraphicsDevice(), width, height, false, SurfaceFormat.Color);
+                Threading.BlockOnUIThread(() => paletted.SetPalettedData(paletteData, surfaceFormat == SurfaceFormat.Palette4));
+                return paletted;
+            }
+
 
 
             // If the system does not fully support Power of Two textures,

@@ -82,7 +82,7 @@ namespace Microsoft.Xna.Framework.Audio
         // Reference: http://stackoverflow.com/questions/3894044/maximum-number-of-openal-sound-buffers-on-iphone
         internal const int MAX_NUMBER_OF_SOURCES = 32;
 
-#elif ANDROID
+#elif ANDROID || VITA
 
         // Set to the same as OpenAL on iOS
         internal const int MAX_NUMBER_OF_SOURCES = 32;
@@ -117,8 +117,12 @@ namespace Microsoft.Xna.Framework.Audio
                 throw new NoAudioHardwareException("OpenAL device could not be initialized, see console output for details.");
             }
 
+#if !VITA
+            // VitaSDK's OpenAL crashes enumerating capture devices (alcGetString
+            // ALC_CAPTURE_DEVICE_SPECIFIER); Stardew doesn't use the microphone
             if (Alc.IsExtensionPresent(_device, "ALC_EXT_CAPTURE"))
                 Microphone.PopulateCaptureDevices();
+#endif
 
             // We have hardware here and it is ready
 

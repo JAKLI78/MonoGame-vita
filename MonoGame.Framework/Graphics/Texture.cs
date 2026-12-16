@@ -12,6 +12,13 @@ namespace Microsoft.Xna.Framework.Graphics
 	{
 		internal SurfaceFormat _format;
 		internal int _levelCount;
+#if VITA
+		// SpriteBatch draw calls with this texture since the last VitaFrameStats report
+		internal int _vitaRuns;
+		// Where SpriteBatch draws this texture from instead, when it shares a page (VitaSpriteAtlas)
+		internal RenderTarget2D _vitaAtlas;
+		internal Rectangle _vitaAtlasRect;
+#endif
 
         private readonly int _sortingKey = Interlocked.Increment(ref _lastSortingKey);
         private static int _lastSortingKey;

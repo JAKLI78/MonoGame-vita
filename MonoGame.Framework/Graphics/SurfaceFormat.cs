@@ -185,6 +185,16 @@ namespace Microsoft.Xna.Framework.Graphics
         SRgb8A8Etc2 = 95,
 
         #endregion
+
+        /// <summary>
+        /// 256-entry RGBA8 palette + 8-bit indices. Content-only (written by tools/xnb2vita.py):
+        /// loads as a <see cref="Color"/> texture backed by GL_PALETTE8_RGBA8_OES storage.
+        /// </summary>
+        Palette8 = 256,
+        /// <summary>
+        /// 16-entry RGBA8 palette + 4-bit indices, first pixel in the high nibble. Content-only, see <see cref="Palette8"/>.
+        /// </summary>
+        Palette4 = 257,
     }
 }
 

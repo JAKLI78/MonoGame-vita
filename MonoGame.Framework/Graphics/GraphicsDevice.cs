@@ -860,6 +860,10 @@ namespace Microsoft.Xna.Framework.Graphics
         internal void ApplyRenderTargets(RenderTargetBinding[] renderTargets)
         {
             var clearTarget = false;
+#if VITA
+            // Each switch makes the tile-based GPU store the old target and load the new one, whole
+            VitaFrameStats.Count(VitaFrameStats.RenderTargetSlot, 1, "rtSwitch");
+#endif
 
             PlatformResolveRenderTargets();
 

@@ -55,7 +55,15 @@ namespace Microsoft.Xna.Framework
         private TimeSpan _targetElapsedTime = TimeSpan.FromTicks(166667); // 60fps
         private TimeSpan _inactiveSleepTime = TimeSpan.FromSeconds(0.02);
 
+#if VITA
+        // At most two fixed updates per drawn frame. With 500 ms a slow frame queues up to 30
+        // catch-up updates, which make the next frame slower still: the farm fell to 0.6 fps
+        // running 29 updates per frame (run53). Below 30 fps the game now runs slower than real
+        // time instead.
+        private TimeSpan _maxElapsedTime = TimeSpan.FromTicks(2 * 166667);
+#else
         private TimeSpan _maxElapsedTime = TimeSpan.FromMilliseconds(500);
+#endif
 
         private bool _shouldExit;
         private bool _suppressDraw;
@@ -914,7 +922,13 @@ namespace Microsoft.Xna.Framework
             {
                 FrameworkDispatcher.Update();
 				
+#if VITA
+                long start = VitaFrameStats.Start();
                 Update(gameTime);
+                VitaFrameStats.End(VitaFrameStats.Part.Update, start);
+#else
+                Update(gameTime);
+#endif
 
                 //The TouchPanel needs to know the time for when touches arrive
                 TouchPanelState.CurrentTimestamp = gameTime.TotalGameTime;
@@ -929,8 +943,17 @@ namespace Microsoft.Xna.Framework
             // http://stackoverflow.com/questions/4235439/xna-3-1-to-4-0-requires-constant-redraw-or-will-display-a-purple-screen
             if (Platform.BeforeDraw(gameTime) && BeginDraw())
             {
+#if VITA
+                long start = VitaFrameStats.Start();
+                Draw(gameTime);
+                VitaFrameStats.End(VitaFrameStats.Part.Draw, start);
+                start = VitaFrameStats.Start();
+                EndDraw();
+                VitaFrameStats.End(VitaFrameStats.Part.Present, start);
+#else
                 Draw(gameTime);
                 EndDraw();
+#endif
             }
         }
 

@@ -6,9 +6,17 @@ using System;
 
 namespace Microsoft.Xna.Framework.Graphics
 {
-    internal class SpriteBatchItem : IComparable<SpriteBatchItem>
+    internal unsafe class SpriteBatchItem : IComparable<SpriteBatchItem>
 	{
 		public Texture2D Texture;
+#if VITA
+        // The item's sort key and 4 vertices live in SpriteBatcher's native buffers, which its C code sorts
+        // and copies (engine/vita/mgvita_sprites.c); the batcher sets these when it (re)allocates them
+        internal float* _vitaKey;
+        internal VertexPositionColorTexture* _vitaVertices;
+
+        public float SortKey { get => *_vitaKey; set => *_vitaKey = value; }
+#else
         public float SortKey;
 
         public VertexPositionColorTexture vertexTL;
@@ -22,9 +30,16 @@ namespace Microsoft.Xna.Framework.Graphics
             vertexBL = new VertexPositionColorTexture();
             vertexBR = new VertexPositionColorTexture();            
 		}
+#endif
 		
 		public void Set ( float x, float y, float dx, float dy, float w, float h, float sin, float cos, Color color, Vector2 texCoordTL, Vector2 texCoordBR, float depth )
 		{
+#if VITA
+            ref var vertexTL = ref _vitaVertices[0];
+            ref var vertexTR = ref _vitaVertices[1];
+            ref var vertexBL = ref _vitaVertices[2];
+            ref var vertexBR = ref _vitaVertices[3];
+#endif
             // TODO, Should we be just assigning the Depth Value to Z?
             // According to http://blogs.msdn.com/b/shawnhar/archive/2011/01/12/spritebatch-billboards-in-a-3d-world.aspx
             // We do.
@@ -62,6 +77,12 @@ namespace Microsoft.Xna.Framework.Graphics
 
         public void Set(float x, float y, float w, float h, Color color, Vector2 texCoordTL, Vector2 texCoordBR, float depth)
         {
+#if VITA
+            ref var vertexTL = ref _vitaVertices[0];
+            ref var vertexTR = ref _vitaVertices[1];
+            ref var vertexBL = ref _vitaVertices[2];
+            ref var vertexBR = ref _vitaVertices[3];
+#endif
             vertexTL.Position.X = x;
             vertexTL.Position.Y = y;
             vertexTL.Position.Z = 0;

@@ -1,0 +1,92 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+	<TargetFramework>net8.0</TargetFramework>
+    <DefineConstants>OPENGL;GLES;OPENAL;VITA;XNADESIGNPROVIDED;NETSTANDARD;STBSHARP_INTERNAL</DefineConstants>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>The MonoGame runtime for the PS Vita using vitaGL (OpenGL ES 2) and OpenAL.</Description>
+    <PackageTags>monogame;vita</PackageTags>
+    <PackageId>MonoGame.Framework.Vita</PackageId>
+    <AssemblyVersion>3.8.0.1641</AssemblyVersion>
+    <FileVersion>0.0.0.0</FileVersion>
+    <Version>3.8.0.1641</Version>
+    <OutputType>Library</OutputType>
+    <LangVersion>latest</LangVersion>
+
+    <!-- Use embedded symbols (needed for error stack trace line numbers on Linux/macOS: https://github.com/dotnet/runtime/issues/39987) -->
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="bin\**\*" />
+    <Compile Remove="obj\**\*" />
+    <Compile Remove="Platform\**\*" />
+    <Compile Remove="Properties\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Platform\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="Audio\Xact\WaveBank.Default.cs" />
+    <Compile Remove="Graphics\GraphicsAdapter.cs" />
+    <Compile Remove="Media\Video.cs" />
+    <Compile Remove="Media\VideoPlayer.cs" />
+    <Compile Remove="Content\ContentReaders\VideoReader.cs" />
+    <Compile Remove="Input\MessageBox.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Platform\Audio\AudioLoader.cs" />
+    <Compile Include="Platform\Audio\AudioLoader.ADPCM.cs" />
+    <Compile Include="Platform\Audio\OggStream.FAudio.cs" />
+    <Compile Include="Platform\TitleContainer.Desktop.cs" />
+    <Compile Include="Platform\Graphics\OpenGL.Common.cs" />
+    <Compile Include="Platform\Graphics\Texture2D.StbSharp.cs" />    
+    <Compile Include="Platform\Vita\VitaNative.cs" />
+    <Compile Include="Platform\Vita\VitaGamePlatform.cs" />
+    <Compile Include="Platform\Vita\VitaFrameStats.cs" />
+    <Compile Include="Platform\Vita\VitaGameWindow.cs" />
+    <Compile Include="Platform\Vita\VitaContentPack.cs" />
+    <Compile Include="Platform\Vita\VitaSpriteAtlas.cs" />
+    <Compile Include="Platform\Utilities\AssemblyHelper.cs" />
+    <Compile Include="Platform\Utilities\CurrentPlatform.cs" />
+    <Compile Include="Platform\Utilities\FuncLoader.Vita.cs" />
+    <Compile Include="Platform\Utilities\InteropHelpers.cs" />
+    <Compile Include="Platform\Utilities\ReflectionHelpers.Default.cs" />
+    <Compile Include="Platform\Media\MediaLibrary.Default.cs" />
+    <Compile Include="Platform\Media\MediaPlayer.Default.cs" />
+    <Compile Include="Platform\Media\Song.NVorbis.cs" />
+    <Compile Include="Platform\Input\GamePad.Vita.cs" />
+    <Compile Include="Platform\Input\KeyboardInput.Vita.cs" />
+    <Compile Include="Platform\Input\InputKeyEventArgs.cs" />
+    <Compile Include="Platform\Input\Joystick.Default.cs" />
+    <Compile Include="Platform\Input\Keyboard.Default.cs" />
+    <Compile Include="Platform\Input\KeysHelper.cs" />
+    <Compile Include="Platform\Input\Mouse.Default.cs" />
+    <Compile Include="Platform\Input\MouseCursor.Default.cs" />
+    <Compile Include="Platform\Graphics\GraphicsContext.Vita.cs" />
+    <Compile Include="Platform\Graphics\OpenGL.Vita.cs" />
+    <Compile Include="Platform\Graphics\WindowInfo.SDL.cs" />
+    <Compile Include="Platform\Graphics\GraphicsAdapter.Legacy.cs" />
+    <Compile Include="Platform\GamePlatform.Desktop.cs" />
+    <Compile Include="Platform\GraphicsDeviceManager.Vita.cs" />
+    
+    <Compile Include="..\ThirdParty\StbImageSharp\src\StbImageSharp\**\*.cs" LinkBase="Utilities\StbImageSharp" />
+    <Compile Include="..\ThirdParty\StbImageWriteSharp\src\StbImageWriteSharp\**\*.cs" LinkBase="Utilities\StbImageWriteSharp" />
+
+    <Compile Include="..\ThirdParty\NVorbis\NVorbis\**\*.cs" LinkBase="ThirdParty\NVorbis" />
+    <Compile Remove="..\ThirdParty\NVorbis\NVorbis\Properties\AssemblyInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="MonoGame.bmp">
+      <LogicalName>MonoGame.bmp</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <Import Project="Platform\OpenGL.targets" />
+  <Import Project="Platform\OpenAL.targets" />
+
+</Project>

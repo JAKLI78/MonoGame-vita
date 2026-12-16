@@ -32,6 +32,8 @@ namespace Microsoft.Xna.Framework.Graphics
         {
             this.glTarget = TextureTarget.Texture2D;
             format.GetGLFormat(GraphicsDevice, out glInternalFormat, out glFormat, out glType);
+            long levelBytes = format.IsCompressedFormat() ? (long)width * height * format.GetSize() / 16 : (long)width * height * format.GetSize();
+            SetGpuBytes(mipmap ? levelBytes * 4 / 3 : levelBytes);
 
             Threading.BlockOnUIThread(() =>
             {
@@ -86,6 +88,8 @@ namespace Microsoft.Xna.Framework.Graphics
         private void PlatformSetDataBody<T>(int level, T[] data, int startIndex, int elementCount)
             where T : struct
         {
+            // A full upload replaces the paletted storage.
+            SetPaletteStorage(null, false);
             int w, h;
             GetSizeForLevel(ActualWidth, ActualHeight, level, out w, out h);
 
@@ -142,6 +146,7 @@ namespace Microsoft.Xna.Framework.Graphics
         private void PlatformSetDataBody<T>(int level, int arraySlice, Rectangle rect, T[] data, int startIndex, int elementCount)
             where T : struct
         {
+            PromoteFromPalette();
             var elementSizeInByte = ReflectionHelpers.SizeOf<T>.Get();
             var dataHandle = GCHandle.Alloc(data, GCHandleType.Pinned);
             // Use try..finally to make sure dataHandle is freed in case of an error
@@ -197,6 +202,9 @@ namespace Microsoft.Xna.Framework.Graphics
         private void PlatformSetData<T>(int level, T[] data, int startIndex, int elementCount)
             where T : struct
         {
+#if VITA
+            _vitaAtlas = null; // the atlas page keeps the old pixels
+#endif
             Threading.BlockOnUIThread(SetDataState<T>.Action, new SetDataState<T>
             {
                 texture = this,
@@ -210,6 +218,9 @@ namespace Microsoft.Xna.Framework.Graphics
         private void PlatformSetData<T>(int level, int arraySlice, Rectangle rect, T[] data, int startIndex, int elementCount)
             where T : struct
         {
+#if VITA
+            _vitaAtlas = null; // the atlas page keeps the old pixels
+#endif
             Threading.BlockOnUIThread(SetDataRectState<T>.Action, new SetDataRectState<T>
             {
                 texture = this,
@@ -225,6 +236,13 @@ namespace Microsoft.Xna.Framework.Graphics
         private void PlatformGetData<T>(int level, int arraySlice, Rectangle rect, T[] data, int startIndex, int elementCount)
             where T : struct
         {
+            if (_paletteData != null)
+            {
+                PaletteDecoder.Decode(_paletteData, _palette4, ActualWidth, rect.X, rect.Y, rect.Width, rect.Height,
+                    MemoryMarshal.Cast<T, uint>(data.AsSpan(startIndex, elementCount)));
+                return;
+            }
+
             Threading.EnsureUIThread();
 
 #if GLES

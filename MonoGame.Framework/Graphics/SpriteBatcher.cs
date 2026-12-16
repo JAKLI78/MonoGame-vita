@@ -4,6 +4,9 @@
 
 using System;
 using System.Collections.Generic;
+#if VITA
+using System.Runtime.InteropServices;
+#endif
 
 namespace Microsoft.Xna.Framework.Graphics
 {
@@ -13,7 +16,7 @@ namespace Microsoft.Xna.Framework.Graphics
     /// batched and will process them into short.MaxValue groups (strided by 6 for the number of vertices
     /// sent to the GPU). 
     /// </summary>
-	internal class SpriteBatcher
+	internal unsafe class SpriteBatcher
 	{
         /*
          * Note that this class is fundamental to high performance for SpriteBatch games. Please exercise
@@ -54,6 +57,33 @@ namespace Microsoft.Xna.Framework.Graphics
 
         private VertexPositionColorTexture[] _vertexArray;
 
+#if VITA
+        // Every item's sort key and vertices, at the item's index (SpriteBatchItem._vitaKey, _vitaVertices),
+        // and the sorted copy and order mgvita_sprite_sort makes of them
+        private float* _vitaKeys;
+        private VertexPositionColorTexture* _vitaVertices, _vitaSorted;
+        private int* _vitaOrder;
+
+        [DllImport("mgvita", EntryPoint = "mgvita_sprite_sort"), SuppressGCTransition]
+        private static extern int VitaSpriteSort(float* keys, int count, VertexPositionColorTexture* vertices,
+            VertexPositionColorTexture* sorted, int* order);
+
+        // Grows the native buffers to the item list (contents kept) and points every item at its slots
+        private void VitaAllocate()
+        {
+            int n = _batchItemList.Length;
+            _vitaKeys = (float*)NativeMemory.Realloc(_vitaKeys, (nuint)(n * sizeof(float)));
+            _vitaVertices = (VertexPositionColorTexture*)NativeMemory.Realloc(_vitaVertices, (nuint)(4 * n * sizeof(VertexPositionColorTexture)));
+            _vitaSorted = (VertexPositionColorTexture*)NativeMemory.Realloc(_vitaSorted, (nuint)(4 * n * sizeof(VertexPositionColorTexture)));
+            _vitaOrder = (int*)NativeMemory.Realloc(_vitaOrder, (nuint)(n * sizeof(int)));
+            for (int i = 0; i < n; i++)
+            {
+                _batchItemList[i]._vitaKey = _vitaKeys + i;
+                _batchItemList[i]._vitaVertices = _vitaVertices + 4 * i;
+            }
+        }
+#endif
+
         public SpriteBatcher(GraphicsDevice device, int capacity = 0)
 		{
             _device = device;
@@ -68,6 +98,9 @@ namespace Microsoft.Xna.Framework.Graphics
 
             for (int i = 0; i < capacity; i++)
                 _batchItemList[i] = new SpriteBatchItem();
+#if VITA
+            VitaAllocate();
+#endif
 
             EnsureArrayCapacity(capacity);
 		}
@@ -87,6 +120,9 @@ namespace Microsoft.Xna.Framework.Graphics
                 Array.Resize(ref _batchItemList, newSize);
                 for(int i=oldSize; i<newSize; i++)
                     _batchItemList[i]=new SpriteBatchItem();
+#if VITA
+                VitaAllocate();
+#endif
 
                 EnsureArrayCapacity(Math.Min(newSize, MaxBatchSize));
             }
@@ -140,7 +176,9 @@ namespace Microsoft.Xna.Framework.Graphics
             }
             _index = newIndex;
 
+#if !VITA
             _vertexArray = new VertexPositionColorTexture[4 * numBatchItems];
+#endif
         }
                 
         /// <summary>
@@ -158,6 +196,7 @@ namespace Microsoft.Xna.Framework.Graphics
             if (_batchItemCount == 0)
 				return;
 			
+#if !VITA
 			// sort the batch items
 			switch ( sortMode )
 			{
@@ -167,6 +206,7 @@ namespace Microsoft.Xna.Framework.Graphics
                 Array.Sort(_batchItemList, 0, _batchItemCount);
 				break;
 			}
+#endif
 
             // Determine how many iterations through the drawing code we need to make
             int batchIndex = 0;
@@ -178,6 +218,55 @@ namespace Microsoft.Xna.Framework.Graphics
                 _device._graphicsMetrics._spriteCount += batchCount;
             }
 
+#if VITA
+            // run65: ~0.1 ms per GPU draw call, up to 195 per frame. The chunk's vertices go to the GPU
+            // in one upload and each texture run draws a range of a static index buffer: vitaGL then
+            // neither scans nor copies indices and vertices per call, and nothing gets pinned.
+            if (_indexBuffer == null || _indexBuffer.IndexCount < _index.Length)
+            {
+                _indexBuffer?.Dispose();
+                _indexBuffer = new IndexBuffer(_device, IndexElementSize.SixteenBits, _index.Length, BufferUsage.WriteOnly);
+                _indexBuffer.SetData(_index);
+            }
+            // The keys sorted in C, which also copies the vertices into that order; unsorted modes upload the
+            // vertices as the items wrote them
+            VitaFrameStats.Count(VitaFrameStats.SpritesSlot, batchCount, "batchSprites");
+            VertexPositionColorTexture* vertices = _vitaVertices;
+            int* order = null;
+            if (sortMode == SpriteSortMode.Texture || sortMode == SpriteSortMode.FrontToBack || sortMode == SpriteSortMode.BackToFront)
+            {
+                long sortStart = VitaFrameStats.TimeEnter(VitaFrameStats.SortSlot);
+                if (VitaSpriteSort(_vitaKeys, batchCount, _vitaVertices, _vitaSorted, _vitaOrder) != 0)
+                    throw new OutOfMemoryException("mgvita_sprite_sort");
+                vertices = _vitaSorted;
+                order = _vitaOrder;
+                VitaFrameStats.TimeExit(VitaFrameStats.SortSlot, sortStart, "batchSort");
+            }
+            while (batchCount > 0)
+            {
+                int numBatchesToProcess = Math.Min(batchCount, MaxBatchSize);
+                _device.VitaSetSpriteVertices(vertices + 4 * batchIndex, numBatchesToProcess * 4);
+
+                // Draw each run of sprites with the same texture
+                int runStart = 0;
+                Texture2D tex = _batchItemList[order != null ? order[batchIndex] : batchIndex].Texture;
+                for (int i = 1; i <= numBatchesToProcess; i++)
+                {
+                    var next = i < numBatchesToProcess ? _batchItemList[order != null ? order[batchIndex + i] : batchIndex + i].Texture : null;
+                    if (i < numBatchesToProcess && ReferenceEquals(next, tex))
+                        continue;
+                    DrawSprites(runStart, i - runStart, effect, tex);
+                    runStart = i;
+                    tex = next;
+                }
+
+                batchIndex += numBatchesToProcess;
+                batchCount -= numBatchesToProcess;
+            }
+            // Release the textures.
+            for (int i = 0; i < _batchItemCount; i++)
+                _batchItemList[i].Texture = null;
+#else
             // Iterate through the batches, doing short.MaxValue sets of vertices only.
             while(batchCount > 0)
             {
@@ -228,9 +317,51 @@ namespace Microsoft.Xna.Framework.Graphics
                 // large batches
                 batchCount -= numBatchesToProcess;
             }
+#endif
             // return items to the pool.  
             _batchItemCount = 0;
 		}
+
+#if VITA
+        private IndexBuffer _indexBuffer;
+
+        public void Dispose()
+        {
+            _indexBuffer?.Dispose();
+            _indexBuffer = null;
+            // The items keep pointers into these: the batcher isn't used after Dispose
+            NativeMemory.Free(_vitaKeys);
+            NativeMemory.Free(_vitaVertices);
+            NativeMemory.Free(_vitaSorted);
+            NativeMemory.Free(_vitaOrder);
+            _vitaKeys = null;
+            _vitaVertices = _vitaSorted = null;
+            _vitaOrder = null;
+        }
+
+        // Draws `count` sprites from `first` of the vertices VitaSetSpriteVertices uploaded
+        private void DrawSprites(int first, int count, Effect effect, Texture texture)
+        {
+            long flushStart = VitaFrameStats.TimeEnter(VitaFrameStats.FlushSlot);
+            VitaFrameStats.CountTextureRun(texture);
+            _device.Textures[0] = texture;
+            if (effect != null)
+            {
+                foreach (var pass in effect.CurrentTechnique.Passes)
+                {
+                    pass.Apply();
+
+                    // Whatever happens in pass.Apply, make sure the texture being drawn
+                    // ends up in Textures[0].
+                    _device.Textures[0] = texture;
+                    _device.VitaDrawSprites(_indexBuffer, first, count);
+                }
+            }
+            else
+                _device.VitaDrawSprites(_indexBuffer, first, count);
+            VitaFrameStats.TimeExit(VitaFrameStats.FlushSlot, flushStart, "batchFlush");
+        }
+#endif
 
         /// <summary>
         /// Sends the triangle list to the graphics device. Here is where the actual drawing starts.
@@ -243,6 +374,9 @@ namespace Microsoft.Xna.Framework.Graphics
         {
             if (start == end)
                 return;
+#if VITA
+            long flushStart = VitaFrameStats.TimeEnter(VitaFrameStats.FlushSlot);
+#endif
 
             var vertexCount = end - start;
 
@@ -282,7 +416,10 @@ namespace Microsoft.Xna.Framework.Graphics
                     (vertexCount / 4) * 2,
                     VertexPositionColorTexture.VertexDeclaration);
             }
+#if VITA
+            VitaFrameStats.TimeExit(VitaFrameStats.FlushSlot, flushStart, "batchFlush");
+#endif
         }
+
 	}
 }
-

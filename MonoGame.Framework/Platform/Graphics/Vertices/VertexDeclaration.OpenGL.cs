@@ -47,6 +47,9 @@ namespace Microsoft.Xna.Framework.Graphics
 		internal void Apply(Shader shader, IntPtr offset, int programHash)
 		{
             var attrInfo = GetAttributeInfo(shader, programHash);
+#if VITA
+            GraphicsDevice._vitaSpriteAttribsSet = false;
+#endif
 
             // Apply the vertex attribute info
             foreach (var element in attrInfo.Elements)

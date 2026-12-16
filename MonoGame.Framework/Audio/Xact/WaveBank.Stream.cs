@@ -225,6 +225,8 @@ DONE:
             return sound;
         }
 #else
+        // The Vita streams here: about a second of MS-ADPCM at a time from the file, decoded by
+        // OpenAL (AL_SOFT_MSADPCM). The RTAP branch above reads the whole track into memory.
         private SoundEffectInstance PlatformCreateStream(StreamInfo info)
         {
             MiniFormatTag codec;
@@ -251,7 +253,11 @@ DONE:
 
             var queue = new ConcurrentQueue<byte[]>();
             var signal = new AutoResetEvent(false);
-            var stop = new AutoResetEvent(false);
+            var queued = new AutoResetEvent(false);
+            // Manual reset: UpdateQueue raises BufferNeeded up to three times in a row, and once the
+            // reader has finished every later call must see it, or it waits forever for buffers
+            // while holding the instance's lock (the main thread then hangs in Cue.Update)
+            var stop = new ManualResetEvent(false);
 
             sound.BufferNeeded += (o, e) =>
             {
@@ -289,6 +295,10 @@ DONE:
                             sound.Stop();
                             return;
                         }
+
+                        // Sleep until the reader queues a buffer instead of spinning on this
+                        // lowest-priority thread
+                        queued.WaitOne(50);
                     }
                 }
                 catch (Exception ex)
@@ -348,8 +358,9 @@ DONE:
                         read = stream.Read(buffer, 0, read);
                         length -= read;
                         queue.Enqueue(buffer);
+                        queued.Set();
 
-                        // If we've run out of file then the sound should 
+                        // If we've run out of file then the sound should
                         // stop and this task can complete.
                         if (length <= 0)
                             goto DONE;

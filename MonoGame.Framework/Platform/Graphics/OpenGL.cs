@@ -418,6 +418,9 @@ namespace MonoGame.OpenGL
         AtcRgbaInterpolatedAlphaAmd = 0x87EE,
         // ETC1
         Etc1 = 0x8D64,
+        // OES_compressed_paletted_texture
+        Palette4Rgba8Oes = 0x8B91,
+        Palette8Rgba8Oes = 0x8B96,
         Srgb = 0x8C40,
 
         // ETC2 RGB8A1
@@ -567,13 +570,17 @@ namespace MonoGame.OpenGL
         [UnmanagedFunctionPointer(callingConvention)]
         [MonoNativeFunctionWrapper]
         internal delegate void EnableVertexAttribArrayDelegate(int attrib);
+#if !VITA // OpenGL.Vita.cs: a method calling vitaGL without a GC transition
         internal static EnableVertexAttribArrayDelegate EnableVertexAttribArray;
+#endif
 
         [System.Security.SuppressUnmanagedCodeSecurity()]
         [UnmanagedFunctionPointer(callingConvention)]
         [MonoNativeFunctionWrapper]
         internal delegate void DisableVertexAttribArrayDelegate(int attrib);
+#if !VITA // OpenGL.Vita.cs: a method calling vitaGL without a GC transition
         internal static DisableVertexAttribArrayDelegate DisableVertexAttribArray;
+#endif
 
         [System.Security.SuppressUnmanagedCodeSecurity()]
         [UnmanagedFunctionPointer(callingConvention)]
@@ -657,7 +664,9 @@ namespace MonoGame.OpenGL
         [UnmanagedFunctionPointer(callingConvention)]
         [MonoNativeFunctionWrapper]
         internal delegate void BindTextureDelegate(TextureTarget target, int id);
+#if !VITA // OpenGL.Vita.cs: a method calling vitaGL without a GC transition
         internal static BindTextureDelegate BindTexture;
+#endif
 
         [System.Security.SuppressUnmanagedCodeSecurity()]
         [UnmanagedFunctionPointer(callingConvention)]
@@ -705,13 +714,17 @@ namespace MonoGame.OpenGL
         [UnmanagedFunctionPointer(callingConvention)]
         [MonoNativeFunctionWrapper]
         internal delegate void UseProgramDelegate(int program);
+#if !VITA // OpenGL.Vita.cs: a method calling vitaGL without a GC transition
         internal static UseProgramDelegate UseProgram;
+#endif
 
         [System.Security.SuppressUnmanagedCodeSecurity()]
         [UnmanagedFunctionPointer(callingConvention)]
         [MonoNativeFunctionWrapper]
         internal unsafe delegate void Uniform4fvDelegate(int location, int size, float* values);
+#if !VITA // OpenGL.Vita.cs: a method calling vitaGL without a GC transition
         internal static Uniform4fvDelegate Uniform4fv;
+#endif
 
         [System.Security.SuppressUnmanagedCodeSecurity()]
         [UnmanagedFunctionPointer(callingConvention)]
@@ -735,13 +748,17 @@ namespace MonoGame.OpenGL
         [UnmanagedFunctionPointer(callingConvention)]
         [MonoNativeFunctionWrapper]
         internal delegate void BindBufferDelegate(BufferTarget target, int buffer);
+#if !VITA // OpenGL.Vita.cs: a method calling vitaGL without a GC transition
         internal static BindBufferDelegate BindBuffer;
+#endif
 
         [System.Security.SuppressUnmanagedCodeSecurity()]
         [UnmanagedFunctionPointer(callingConvention)]
         [MonoNativeFunctionWrapper]
         internal delegate void DrawElementsDelegate(GLPrimitiveType primitiveType, int count, DrawElementsType elementType, IntPtr offset);
+#if !VITA // OpenGL.Vita.cs: a method calling vitaGL without a GC transition
         internal static DrawElementsDelegate DrawElements;
+#endif
 
         [System.Security.SuppressUnmanagedCodeSecurity()]
         [UnmanagedFunctionPointer(callingConvention)]
@@ -916,7 +933,9 @@ namespace MonoGame.OpenGL
         [UnmanagedFunctionPointer(callingConvention)]
         [MonoNativeFunctionWrapper]
         internal delegate void ActiveTextureDelegate(TextureUnit textureUnit);
+#if !VITA // OpenGL.Vita.cs: a method calling vitaGL without a GC transition
         internal static ActiveTextureDelegate ActiveTexture;
+#endif
 
         [System.Security.SuppressUnmanagedCodeSecurity()]
         [UnmanagedFunctionPointer(callingConvention)]
@@ -1182,7 +1201,9 @@ namespace MonoGame.OpenGL
         [UnmanagedFunctionPointer(callingConvention)]
         [MonoNativeFunctionWrapper]
         internal delegate void BufferDataDelegate(BufferTarget target, IntPtr size, IntPtr n, BufferUsageHint usage);
+#if !VITA // OpenGL.Vita.cs: a method calling vitaGL without a GC transition
         internal static BufferDataDelegate BufferData;
+#endif
 
         [System.Security.SuppressUnmanagedCodeSecurity()]
         [UnmanagedFunctionPointer(callingConvention)]
@@ -1213,7 +1234,9 @@ namespace MonoGame.OpenGL
         [MonoNativeFunctionWrapper]
         internal delegate void VertexAttribPointerDelegate(int location, int elementCount, VertexAttribPointerType type, bool normalize,
             int stride, IntPtr data);
+#if !VITA // OpenGL.Vita.cs: a method calling vitaGL without a GC transition
         internal static VertexAttribPointerDelegate VertexAttribPointer;
+#endif
 
         [System.Security.SuppressUnmanagedCodeSecurity()]
         [UnmanagedFunctionPointer(callingConvention)]
@@ -1275,8 +1298,12 @@ namespace MonoGame.OpenGL
             TexParameterfv = LoadFunction<TexParameterFloatArrayDelegate> ("glTexParameterfv");
             TexParameteri = LoadFunction<TexParameterIntDelegate> ("glTexParameteri");
 
+#if !VITA
             EnableVertexAttribArray = LoadFunction<EnableVertexAttribArrayDelegate> ("glEnableVertexAttribArray");
+#endif
+#if !VITA
             DisableVertexAttribArray = LoadFunction<DisableVertexAttribArrayDelegate> ("glDisableVertexAttribArray");
+#endif
             GetIntegerv = LoadFunction<GetIntegerDelegate> ("glGetIntegerv");
             GetStringInternal = LoadFunction<GetStringDelegate> ("glGetString");
             ClearDepth = LoadFunction<ClearDepthDelegate> ("glClearDepth");
@@ -1289,7 +1316,9 @@ namespace MonoGame.OpenGL
             ClearStencil = LoadFunction<ClearStencilDelegate> ("glClearStencil");
             Flush = LoadFunction<FlushDelegate> ("glFlush");
             GenTextures = LoadFunction<GenTexturesDelegte> ("glGenTextures");
+#if !VITA
             BindTexture = LoadFunction<BindTextureDelegate> ("glBindTexture");
+#endif
 
             Enable = LoadFunction<EnableDelegate> ("glEnable");
             Disable = LoadFunction<DisableDelegate> ("glDisable");
@@ -1298,12 +1327,18 @@ namespace MonoGame.OpenGL
             PolygonMode = LoadFunction<PolygonModeDelegate> ("glPolygonMode");
             PolygonOffset = LoadFunction<PolygonOffsetDelegate> ("glPolygonOffset");
 
+#if !VITA
             BindBuffer = LoadFunction<BindBufferDelegate> ("glBindBuffer");
+#endif
             DrawBuffers = LoadFunction<DrawBuffersDelegate> ("glDrawBuffers");
+#if !VITA
             DrawElements = LoadFunction<DrawElementsDelegate> ("glDrawElements");
+#endif
             DrawArrays = LoadFunction<DrawArraysDelegate> ("glDrawArrays");
             Uniform1i = LoadFunction<Uniform1iDelegate> ("glUniform1i");
+#if !VITA
             Uniform4fv = LoadFunction<Uniform4fvDelegate> ("glUniform4fv");
+#endif
             ReadPixelsInternal = LoadFunction<ReadPixelsDelegate>("glReadPixels");
 
             ReadBuffer = LoadFunction<ReadBufferDelegate> ("glReadBuffer");
@@ -1335,7 +1370,9 @@ namespace MonoGame.OpenGL
                 GetQueryObject = LoadFunction<GetQueryObjectDelegate> ("glGetQueryObjectiv");
             DeleteQueries = LoadFunction<DeleteQueriesDelegate> ("glDeleteQueries");
 
+#if !VITA
             ActiveTexture = LoadFunction<ActiveTextureDelegate> ("glActiveTexture");
+#endif
             CreateShader = LoadFunction<CreateShaderDelegate> ("glCreateShader");
             ShaderSourceInternal = LoadFunction<ShaderSourceDelegate> ("glShaderSource");
             CompileShader = LoadFunction<CompileShaderDelegate> ("glCompileShader");
@@ -1350,7 +1387,9 @@ namespace MonoGame.OpenGL
             DeleteProgram = LoadFunction<DeleteProgramDelegate> ("glDeleteProgram");
             CreateProgram = LoadFunction<CreateProgramDelegate> ("glCreateProgram");
             AttachShader = LoadFunction<AttachShaderDelegate> ("glAttachShader");
+#if !VITA
             UseProgram = LoadFunction<UseProgramDelegate> ("glUseProgram");
+#endif
             LinkProgram = LoadFunction<LinkProgramDelegate> ("glLinkProgram");
             GetProgramiv = LoadFunction<GetProgramDelegate> ("glGetProgramiv");
             GetProgramInfoLogInternal = LoadFunction<GetProgramInfoLogDelegate> ("glGetProgramInfoLog");
@@ -1383,13 +1422,17 @@ namespace MonoGame.OpenGL
             DeleteTextures = LoadFunction<DeleteTexturesDelegate> ("glDeleteTextures");
 
             GenBuffers = LoadFunction<GenBuffersDelegate> ("glGenBuffers");
+#if !VITA
             BufferData = LoadFunction<BufferDataDelegate> ("glBufferData");
+#endif
             MapBuffer = LoadFunction<MapBufferDelegate> ("glMapBuffer");
             UnmapBuffer = LoadFunction<UnmapBufferDelegate> ("glUnmapBuffer");
             BufferSubData = LoadFunction<BufferSubDataDelegate> ("glBufferSubData");
             DeleteBuffers = LoadFunction<DeleteBuffersDelegate> ("glDeleteBuffers");
 
+#if !VITA
             VertexAttribPointer = LoadFunction<VertexAttribPointerDelegate> ("glVertexAttribPointer");
+#endif
 
             // Instanced drawing requires GL 3.2 or up, if the either of the following entry points can not be loaded
             // this will get flagged by setting SupportsInstancing in GraphicsCapabilities to false.

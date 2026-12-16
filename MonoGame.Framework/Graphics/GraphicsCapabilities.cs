@@ -66,6 +66,11 @@ namespace Microsoft.Xna.Framework.Graphics
         /// </summary>
         internal bool SupportsAtitc { get; private set; }
 
+        /// <summary>
+        /// Gets the support for OES_compressed_paletted_texture
+        /// </summary>
+        internal bool SupportsPalettedTextures { get; private set; }
+
         internal bool SupportsTextureMaxLevel { get; private set; }
 
         /// <summary>

@@ -314,6 +314,15 @@ namespace Microsoft.Xna.Framework.Content
 						
 			string originalAssetName = assetName;
 			object result = null;
+#if VITA
+            // env VITA_CONTENT_TIMING=1: each asset read logged with its time (nested ones, read while
+            // another is, indented), to find which assets a slow load step reads
+            long timingStart = ContentTiming ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            if (ContentTiming)
+                contentTimingDepth++;
+            try
+            {
+#endif
 
             // Try to load as XNB file
             var stream = OpenStream(assetName);
@@ -324,14 +333,37 @@ namespace Microsoft.Xna.Framework.Content
                     result = reader.ReadAsset<T>();
                     if (result is GraphicsResource)
                         ((GraphicsResource)result).Name = originalAssetName;
+#if VITA
+                    if (result is Texture2D texture2D && !(result is RenderTarget2D))
+                        VitaSpriteAtlas.Consider(texture2D);
+#endif
                 }
             }
             
+#if VITA
+            }
+            finally
+            {
+                if (ContentTiming)
+                {
+                    contentTimingDepth--;
+                    long us = (System.Diagnostics.Stopwatch.GetTimestamp() - timingStart) * 1000000 / System.Diagnostics.Stopwatch.Frequency;
+                    Console.Error.WriteLine($"content: {new string(' ', 2 * contentTimingDepth)}{originalAssetName} ({typeof(T).Name}) " +
+                        $"{us / 1000.0:F1} ms, thread {Environment.CurrentManagedThreadId}");
+                }
+            }
+#endif
 			if (result == null)
 				throw new ContentLoadException("Could not load " + originalAssetName + " asset!");
 
 			return (T)result;
 		}
+
+#if VITA
+        private static readonly bool ContentTiming = Environment.GetEnvironmentVariable("VITA_CONTENT_TIMING") == "1";
+        [ThreadStatic]
+        private static int contentTimingDepth;
+#endif
 
         private ContentReader GetContentReaderFromXnb(string originalAssetName, Stream stream, BinaryReader xnbReader, Action<IDisposable> recordDisposableObject)
         {
